@@ -43,6 +43,7 @@ import {
   listRecovery,
   putRecovery
 } from "./storage";
+import { flushSync } from "react-dom";
 import WritingArea, { type WritingHandle } from "./WritingArea";
 import Modal from "./Modal";
 import FeatureBoundary from "./FeatureBoundary";
@@ -621,6 +622,12 @@ export default function App() {
   const wrap = (before: string, after = "") => {
     rememberSelection();
     insert(`${before}${selection.current.text}${after}`);
+  };
+  const addFootnote = () => {
+    if (composing.current) return;
+    // Keep focus within the original tap on iPad, even from Preview.
+    if (tab !== "write") flushSync(() => setTab("write"));
+    writing.current?.footnote();
   };
   const editFigure = useCallback(
     async (range: FigureRange) => {
@@ -1464,6 +1471,13 @@ export default function App() {
                       <button
                         disabled={saving || loading || processing}
                         onPointerDown={event => event.preventDefault()}
+                        onClick={addFootnote}
+                      >
+                        {t("Footnote", "脚注")}
+                      </button>
+                      <button
+                        disabled={saving || loading || processing}
+                        onPointerDown={event => event.preventDefault()}
                         onClick={openFigure}
                       >
                         {t("Image layout", "画像レイアウト")}
@@ -1503,6 +1517,7 @@ export default function App() {
                       >
                         <Preview
                           body={previewBody}
+                          language={active.split("/")[1]}
                           resolveImage={resolveImage}
                           onFigure={editFigure}
                         />

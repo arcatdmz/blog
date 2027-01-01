@@ -14,24 +14,33 @@ import highlightStyles from "highlight.js/styles/github-dark-dimmed.css?inline";
 import previewStyles from "./preview.css?inline";
 import { findFigures, parseFigure, type FigureRange } from "./figures";
 import { mediaPath } from "../shared/model";
+import { footnoteOptions } from "../../shared/footnotes";
 import { useI18n } from "./i18n";
 
-const processor = remark()
-  .use(remarkCodeTitles)
-  .use(remarkGfm)
-  .use(remarkRehype, { allowDangerousHtml: true })
-  .use(rehypeRaw)
-  .use(rehypeSlug)
-  .use(rehypeAutolinkHeadings)
-  .use(rehypeHighlight)
-  .use(rehypeStringify);
+const processor = (language: string, clobberPrefix: string) =>
+  remark()
+    .use(remarkCodeTitles)
+    .use(remarkGfm)
+    .use(remarkRehype, {
+      allowDangerousHtml: true,
+      clobberPrefix,
+      ...footnoteOptions(language)
+    })
+    .use(rehypeRaw)
+    .use(rehypeSlug)
+    .use(rehypeAutolinkHeadings)
+    .use(rehypeHighlight)
+    .use(rehypeStringify);
 
 export async function previewHtml(
   body: string,
   resolveImage: (path: string) => string,
-  embedLabel = "Embedded content — available on the published blog"
+  embedLabel = "Embedded content — available on the published blog",
+  language = "default"
 ) {
-  const html = String(await processor.process(body));
+  // A fresh prefix distinguishes generated links from lookalike raw HTML.
+  const prefix = "preview-" + crypto.randomUUID() + "-";
+  const html = String(await processor(language, prefix).process(body));
   // Parse in a detached document, replace active embeds BEFORE sanitizing.
   const document = new DOMParser().parseFromString(html, "text/html");
   for (const embed of document.querySelectorAll(
@@ -47,6 +56,12 @@ export async function previewHtml(
     // IDs from the source are never used to decide which source range to edit.
     element.setAttribute("data-editor-figure", String(i));
   });
+  // Source IDs remain forbidden. Carry only the renderer's targets across
+  // sanitization, including distinct IDs for repeated calls to the same note.
+  for (const target of document.querySelectorAll("li[id], a[id]")) {
+    if (target.id.startsWith(prefix))
+      target.setAttribute("data-preview-target", target.id);
+  }
   const safe = DOMPurify.sanitize(document.body.innerHTML, {
     USE_PROFILES: { html: true },
     FORBID_TAGS: [
@@ -75,6 +90,22 @@ export async function previewHtml(
     ADD_URI_SAFE_ATTR: []
   });
   document.body.innerHTML = safe;
+  for (const target of document.querySelectorAll("[data-preview-target]")) {
+    const id = target.getAttribute("data-preview-target")!;
+    target.removeAttribute("data-preview-target");
+    if (id.startsWith(prefix)) target.id = id;
+  }
+  for (const link of document.querySelectorAll("a[href]")) {
+    if (!link.getAttribute("href")!.startsWith("#" + prefix)) {
+      link.removeAttribute("href");
+    } else if (link.hasAttribute("data-footnote-ref")) {
+      link.removeAttribute("aria-describedby");
+      link.setAttribute(
+        "aria-label",
+        (language === "ja" ? "脚注 " : "Footnote ") + link.textContent
+      );
+    }
+  }
   // Resolve trusted, application-owned URLs only AFTER sanitizing source HTML.
   // This permits local blob previews without allowing arbitrary blob: links.
   for (const image of document.querySelectorAll("img")) {
@@ -88,10 +119,12 @@ export async function previewHtml(
 
 export default function Preview({
   body,
+  language,
   resolveImage,
   onFigure
 }: {
   body: string;
+  language: string;
   resolveImage: (path: string) => string;
   onFigure: (range: FigureRange) => void;
 }) {
@@ -110,7 +143,8 @@ export default function Preview({
       t(
         "Embedded content — available on the published blog",
         "埋め込みコンテンツ — 公開ブログで表示されます"
-      )
+      ),
+      language
     )
       .then(({ html, figures }) => {
         if (cancelled) return;
@@ -135,7 +169,20 @@ export default function Preview({
           figure.append(actions);
         });
         article.addEventListener("click", event => {
-          if ((event.target as Element).closest("a")) event.preventDefault();
+          const link = (event.target as Element).closest("a");
+          if (!link) return;
+          event.preventDefault();
+          const href = link.getAttribute("href");
+          if (
+            !href ||
+            !link.matches("[data-footnote-ref], [data-footnote-backref]")
+          )
+            return;
+          const target = root.getElementById(href.slice(1));
+          if (!target) return;
+          if (target.tagName === "LI") target.tabIndex = -1;
+          target.focus({ preventScroll: true });
+          target.scrollIntoView({ block: "center" });
         });
         root.append(style, article);
       })
@@ -143,13 +190,13 @@ export default function Preview({
     return () => {
       cancelled = true;
     };
-  }, [body, resolveImage, onFigure, t]);
+  }, [body, language, resolveImage, onFigure, t]);
   return (
     <section className="preview">
       <p className="hint">
         {t(
-          "Article preview · links are inactive; embeds load only on the published blog.",
-          "記事プレビュー · リンクは無効です。埋め込みコンテンツは公開ブログで表示されます。"
+          "Article preview · only footnote links are active; embeds load only on the published blog.",
+          "記事プレビュー · 脚注リンクのみ有効です。埋め込みコンテンツは公開ブログで表示されます。"
         )}
       </p>
       {error && <p role="alert">{error}</p>}

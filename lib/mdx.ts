@@ -13,6 +13,7 @@ import remarkCodeTitles from "remark-flexible-code-titles";
 import remarkGfm from "remark-gfm";
 import remarkRehype from "remark-rehype";
 
+import { footnoteOptions } from "../shared/footnotes";
 import { FrontMatterIface } from "./FrontMatterIface";
 import { PostIface } from "./PostIface";
 
@@ -142,7 +143,10 @@ export async function getFileBySlug(
     .use(remarkEmbedder, { transformers: [wrappedOembedTransformer] })
     .use(remarkCodeTitles as any)
     .use(remarkGfm)
-    .use(remarkRehype, { allowDangerousHtml: true })
+    .use(remarkRehype, {
+      allowDangerousHtml: true,
+      ...footnoteOptions(language)
+    })
     .use(rehypeRaw)
     .use(rehypeSlug) // Modern replacement for remark-slug
     .use(rehypeAutolinkHeadings) // Modern replacement for remark-autolink-headings

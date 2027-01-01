@@ -143,8 +143,11 @@ when deploying directly, edit `OPENAI_SUMMARY_MODEL` in that configuration inste
   posts require a title, date, and ASCII slug. Existing filenames cannot be renamed.
 - Write uses a native textarea. Formatting actions insert source at the selection
   and use native undo where supported. Preview is rendered only when opened,
-  with blog figure styles; executable embeds become placeholders and links are
-  inactive. Switching tabs preserves the textarea and its editing history.
+  with blog figure styles. Executable embeds become placeholders. Only footnote
+  links work in Preview. Switching tabs preserves the textarea and its editing history.
+- Choose **Footnote** (脚注) to add a reference after the selection or at the caret
+  and type its definition at the end of the post. Use the same button on an
+  existing marker to jump to its definition or add a missing one.
 - **Zen mode** beside the article title hides navigation and post details, leaving
   the title, editing controls, and writing area. Save and preview remain available.
   Choose **Exit Zen mode** or press Escape to return; text and undo history are
